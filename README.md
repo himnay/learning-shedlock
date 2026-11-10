@@ -7,11 +7,18 @@
 3. ⏰ [ShedLock Concepts Demonstrated](#shedlock-concepts-demonstrated)
 4. 🏗️ [Design Patterns](#design-patterns)
 5. 🗄️ [ShedLock Table](#shedlock-table)
-6. 🚀 [Quick Start](#quick-start)
-7. 🧪 [Running Tests](#running-tests)
-8. ⏰ [ShedLock 7.10 Best Practices Applied](#shedlock-710-best-practices-applied)
-9. 🔨 [Maven Commands](#maven-commands)
-10. ⏰ [Key ShedLock Notes](#key-shedlock-notes)
+6. 🔬 [Internals: ShedLock 7.11](#shedlock-internals)
+    - 6.1 [Module map](#shedlock-internals-1)
+    - 6.2 [Design](#shedlock-internals-2)
+    - 6.3 [One scheduled tick on two nodes — sequence](#shedlock-internals-3)
+    - 6.4 [Keep-alive and lock extension](#shedlock-internals-4)
+    - 6.5 [Spring integration](#shedlock-internals-5)
+    - 6.6 [Design patterns and principles in ShedLock](#shedlock-internals-6)
+7. 🚀 [Quick Start](#quick-start)
+8. 🧪 [Running Tests](#running-tests)
+9. ⏰ [ShedLock 7.11 Best Practices Applied](#shedlock-710-best-practices-applied)
+10. 🔨 [Maven Commands](#maven-commands)
+11. ⏰ [Key ShedLock Notes](#key-shedlock-notes)
 
 Production-grade Spring Boot demonstration of **ShedLock** — distributed scheduler locking with JDBC/PostgreSQL, KeepAlive, programmatic locking, Flyway, Prometheus, and Testcontainers.
 
@@ -21,8 +28,8 @@ Production-grade Spring Boot demonstration of **ShedLock** — distributed sched
 | Component     | Version / Detail                                         |
 |---------------|----------------------------------------------------------|
 | Java          | 27                                                       |
-| Spring Boot   | 4.1.1 (via super-pom 1.2.0, as of 2026)                  |
-| ShedLock      | 7.10.1 (as of 2026)                                      |
+| Spring Boot   | 4.1.2 (via super-pom 1.2.2, as of 2026)                  |
+| ShedLock      | 7.11.0 (as of 2026)                                      |
 | Lock Provider | JdbcTemplateLockProvider (PostgreSQL)                    |
 | Database      | PostgreSQL 19beta1 (Docker Compose), 18 (Testcontainers) |
 | Migrations    | Flyway                                                   |
@@ -89,7 +96,7 @@ public void runDataCleanup() { ... }
 - [`KeepAliveLockProvider`][KeepAliveLockProvider] wraps [`JdbcTemplateLockProvider`][JdbcTemplateLockProvider] (GoF Decorator)
 - Refreshes the lock every `lockAtMostFor/2`, preventing premature expiry on long tasks
 - Requires `lockAtMostFor >= 30s`
-- Its locks can't be extended by hand: [`LockExtender`][LockExtender] throws [`UnsupportedOperationException`][UnsupportedOperationException] under it ([§8.3](#shedlock-710-best-practices-applied))
+- Its locks can't be extended by hand: [`LockExtender`][LockExtender] throws [`UnsupportedOperationException`][UnsupportedOperationException] under it ([§9.3](#shedlock-710-best-practices-applied))
 
 </ul>
 
@@ -171,12 +178,213 @@ CREATE TABLE shedlock (
 );
 ```
 
-The primary key on `name` is the only index ShedLock needs: every statement it runs finds the row by name. `V2__add_shedlock_index.sql` once added an index on `lock_until`; `V3__drop_shedlock_lock_until_index.sql` drops it again ([§8.6](#shedlock-710-best-practices-applied)).
+The primary key on `name` is the only index ShedLock needs: every statement it runs finds the row by name. `V2__add_shedlock_index.sql` once added an index on `lock_until`; `V3__drop_shedlock_lock_until_index.sql` drops it again ([§9.6](#shedlock-710-best-practices-applied)).
 
 ---
 
+<a id="shedlock-internals"></a>
+
+## <span style="color:hsl(270,70%,62%)">6. 🔬 Internals: ShedLock 7.11</span>
+
+Read from the 7.11.0 sources of `shedlock-core`, `shedlock-spring`, `shedlock-provider-jdbc-template` and
+`shedlock-sql-support` (where the SQL lives). ShedLock is small: a ***lease row per lock name*** in a shared table,
+grabbed with one conditional SQL statement, and a Spring AOP advisor that wraps each `@SchedulerLock` method.
+
+<a id="shedlock-internals-1"></a>
+
+### 6.1 Module map
+
+| Module | Key types | Job |
+|---|---|---|
+| `shedlock-core` `…core` | `LockProvider`, `SimpleLock`, `AbstractSimpleLock`, `LockConfiguration`, `LockingTaskExecutor` / `DefaultLockingTaskExecutor`, `LockAssert`, `LockExtender`, `LockingTaskExecutorListener` | the contract: try-lock, run, unlock; thread-local bookkeeping |
+| `shedlock-core` `…support` | `StorageBasedLockProvider`, `StorageAccessor`, `AbstractStorageAccessor`, `LockRecordRegistry`, `KeepAliveLockProvider` | insert-or-update algorithm shared by every storage; keep-alive decorator |
+| `shedlock-spring` `…spring.aop` | `MethodProxyScheduledLockAdvisor`, `SchedulerProxyScheduledLockAdvisor` (deprecated), `SpringLockConfigurationExtractor`, `BeanNameSelectingLockProviderSupplier` | `@EnableSchedulerLock` wiring, annotation → `LockConfiguration`, `@LockProviderToUse` |
+| `shedlock-provider-jdbc-template` | `JdbcTemplateLockProvider` (+ `Configuration` builder), `JdbcTemplateStorageAccessor` | JDBC storage via `NamedParameterJdbcTemplate`, each statement in its own `REQUIRES_NEW` transaction |
+| `shedlock-sql-support` `…provider.sql` | `SqlStatementsSource`, `PostgresSqlServerTimeStatementsSource` (+ one per DB), `SqlConfiguration` | the actual `INSERT`/`UPDATE` text; `usingDbTime()` picks the DB-clock variant |
+| `shedlock-micrometer` | `MicrometerLockingTaskExecutorListener` | metrics from the listener callbacks (used by this repo) |
+
+<a id="shedlock-internals-2"></a>
+
+### 6.2 Design
+
+```mermaid
+classDiagram
+    direction LR
+    class LockProvider {
+        <<interface>>
+        lock(LockConfiguration) Optional~SimpleLock~
+    }
+    class ExtensibleLockProvider {
+        <<interface>>
+    }
+    class StorageBasedLockProvider {
+        -StorageAccessor storageAccessor
+        -LockRecordRegistry lockRecordRegistry
+        #doLock(cfg) boolean
+    }
+    class JdbcTemplateLockProvider
+    class KeepAliveLockProvider {
+        -ExtensibleLockProvider wrapped
+        -ScheduledExecutorService executor
+    }
+    class StorageAccessor {
+        <<interface>>
+        insertRecord(cfg) boolean
+        updateRecord(cfg) boolean
+        extend(cfg) boolean
+        unlock(cfg)
+    }
+    class JdbcTemplateStorageAccessor {
+        -NamedParameterJdbcTemplate jdbc
+        -TransactionTemplate REQUIRES_NEW
+        -SqlStatementsSource sql
+    }
+    class SqlStatementsSource {
+        getInsertStatement() / getUpdateStatement()
+        getExtendStatement() / getUnlockStatement()
+    }
+    class PostgresSqlServerTimeStatementsSource
+    class SimpleLock {
+        <<interface>>
+        unlock()
+        extend(lockAtMostFor, lockAtLeastFor) Optional~SimpleLock~
+    }
+    class AbstractSimpleLock
+    class DefaultLockingTaskExecutor {
+        executeWithLock(task, cfg) TaskResult
+    }
+    class MethodProxyScheduledLockAdvisor {
+        pointcut: @SchedulerLock methods
+    }
+    class SpringLockConfigurationExtractor {
+        getLockConfiguration(method, args) Optional~LockConfiguration~
+    }
+    LockProvider <|-- ExtensibleLockProvider
+    ExtensibleLockProvider <|.. StorageBasedLockProvider
+    StorageBasedLockProvider <|-- JdbcTemplateLockProvider
+    LockProvider <|.. KeepAliveLockProvider
+    KeepAliveLockProvider o-- ExtensibleLockProvider : decorates
+    StorageBasedLockProvider --> StorageAccessor
+    StorageAccessor <|.. JdbcTemplateStorageAccessor
+    JdbcTemplateStorageAccessor --> SqlStatementsSource
+    SqlStatementsSource <|-- PostgresSqlServerTimeStatementsSource
+    SimpleLock <|.. AbstractSimpleLock
+    DefaultLockingTaskExecutor --> LockProvider
+    MethodProxyScheduledLockAdvisor --> SpringLockConfigurationExtractor
+    MethodProxyScheduledLockAdvisor --> DefaultLockingTaskExecutor
+```
+
+<a id="shedlock-internals-3"></a>
+
+### 6.3 One scheduled tick on two nodes — sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SA as node A @Scheduled thread
+    participant SB as node B @Scheduled thread
+    participant ADV as MethodProxyScheduledLockAdvisor<br/>(AOP interceptor)
+    participant EX as DefaultLockingTaskExecutor
+    participant P as StorageBasedLockProvider<br/>(JdbcTemplateLockProvider)
+    participant DB as PostgreSQL shedlock table
+
+    SA->>ADV: reportJob() (proxy)
+    ADV->>ADV: SpringLockConfigurationExtractor: name, lockAtMostFor,<br/>lockAtLeastFor (annotation, placeholders, @EnableSchedulerLock defaults)
+    ADV->>EX: executeWithLock(task, cfg)
+    EX->>EX: LockAssert: already locked by this thread? → just run (re-entrant)
+    EX->>P: lock(cfg)
+    alt name not in LockRecordRegistry (first time in this JVM)
+        P->>DB: INSERT … VALUES(:name, now()+lockAtMostFor, now(), :lockedBy)<br/>ON CONFLICT (name) DO UPDATE … WHERE lock_until <= now()   (REQUIRES_NEW)
+    else record known to exist
+        P->>DB: UPDATE … SET lock_until = now()+lockAtMostFor, locked_at = now(), locked_by = :lockedBy<br/>WHERE name = :name AND lock_until <= now()
+    end
+    DB-->>P: 1 row → lock acquired
+    SB->>DB: same statement from node B (same tick)
+    DB-->>SB: 0 rows → TaskResult.notExecuted(), listener.onLockNotAcquired
+    P-->>EX: Optional(StorageLock)
+    EX->>EX: LockAssert.startLock · LockExtender.startLock · listener.onLockAcquired
+    EX->>SA: run task body (LockAssert.assertLocked() passes)
+    EX->>DB: finally unlock: UPDATE … SET lock_until = CASE WHEN locked_at + lockAtLeastFor > now()<br/>THEN locked_at + lockAtLeastFor ELSE now() END WHERE name = :name AND locked_by = :lockedBy
+```
+
+- ***The whole lock is one row and one predicate*** — `lock_until <= now()` means "free"; the database's row lock
+  on the conditional `UPDATE` (or the upsert) decides the winner. No `SELECT … FOR UPDATE`, no lock server.
+- ***`usingDbTime()`*** (this repo) swaps in `PostgresSqlServerTimeStatementsSource`, where `now()` is
+  `timezone('utc', CURRENT_TIMESTAMP)` on the database — node clock skew stops mattering. Without it, the JVM's
+  `ClockProvider.now()` is sent as a parameter.
+- ***`lockAtMostFor`*** is the lease: if a node dies mid-task, the row expires and another node can take it.
+  ***`lockAtLeastFor`*** keeps the row locked after a fast task, so a node whose clock or schedule is slightly
+  behind doesn't run the same tick again.
+- ***`LockRecordRegistry`*** (a weak set of names) remembers which rows exist, so after the first attempt a node goes
+  straight to the `UPDATE`; it only matters for providers without an upsert.
+- ***Own transaction*** — `JdbcTemplateStorageAccessor` runs every statement through a
+  `TransactionTemplate(PROPAGATION_REQUIRES_NEW)`: the lock is committed (visible to other nodes) before the task
+  starts, even if the task itself runs in a transaction. `DuplicateKeyException` / `ConcurrencyFailureException`
+  simply mean "not acquired".
+
+<a id="shedlock-internals-4"></a>
+
+### 6.4 Keep-alive and lock extension
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as task thread
+    participant KA as KeepAliveLockProvider
+    participant SCH as ScheduledExecutorService
+    participant DB as shedlock table
+
+    T->>KA: lock(cfg) (lockAtMostFor ≥ 30 s, else IllegalArgumentException)
+    KA->>DB: wrapped.lock(cfg)
+    KA->>SCH: schedule extend after (lockUntil − now) / 2
+    loop while the task runs
+        SCH->>DB: UPDATE … SET lock_until = now()+lockAtMostFor WHERE name AND locked_by AND lock_until > now()
+        SCH->>SCH: schedule next extension at half the remaining time
+    end
+    T->>KA: unlock() → cancel the scheduled extension, wrapped unlock
+```
+
+- ***`KeepAliveLockProvider`*** decorates any `ExtensibleLockProvider`: a long task keeps a short lease alive, so a
+  crashed node still releases quickly (after one `lockAtMostFor`), but a slow healthy node never loses its lock.
+  If an extension fails (lease already expired) it logs `Can't extend …` — at that point another node may already
+  run the task.
+- ***`LockExtender.extendActiveLock(...)`*** is the manual variant: a thread-local stack of active `SimpleLock`s
+  lets the task body extend its own lock between steps.
+
+<a id="shedlock-internals-5"></a>
+
+### 6.5 Spring integration
+
+- ***`@EnableSchedulerLock(interceptMode = PROXY_METHOD)`*** (default; this repo sets it explicitly) registers
+  `MethodProxyScheduledLockAdvisor`: an `AnnotationMatchingPointcut` on `@SchedulerLock`, so ***any*** proxied call
+  is locked, not only scheduler-triggered ones — calling the method from a controller takes the same lock.
+  `PROXY_SCHEDULER` (deprecated) wrapped the `TaskScheduler` in `LockableTaskScheduler` instead.
+- ***Self-invocation is not locked*** — like every Spring AOP advice, a call from inside the same bean bypasses the
+  proxy; `LockAssert.assertLocked()` in the task body turns that silent bug into an exception.
+- ***Advisor order*** — `@EnableSchedulerLock(order = …)` decides whether the lock wraps `@Transactional` (it should:
+  lock first, then transaction).
+- ***Several providers*** — `@LockProviderToUse("beanName")` on a class or method is resolved by
+  `BeanNameSelectingLockProviderSupplier`; this repo uses it to route the cleanup job through the keep-alive provider.
+
+<a id="shedlock-internals-6"></a>
+
+### 6.6 Design patterns and principles in ShedLock
+
+| Pattern / principle | Where | What it buys |
+|---|---|---|
+| ***Lease*** | `lock_until` + `lockAtMostFor` | crash safety without heartbeats or a coordinator |
+| ***Optimistic, compare-and-set on a row*** | conditional `UPDATE … WHERE lock_until <= now()` / upsert `ON CONFLICT … WHERE` | the database's atomic row update is the only synchronization |
+| ***Template Method*** | `StorageBasedLockProvider.doLock` (insert-then-update) over `StorageAccessor`; `AbstractSimpleLock.unlock/extend` → `doUnlock/doExtend` | every storage (JDBC, Mongo, Redis, …) reuses one algorithm |
+| ***Strategy*** | `LockProvider`, `StorageAccessor`, `SqlStatementsSource` per database (`usingDbTime`) | swap storage and SQL dialect without touching jobs |
+| ***Decorator*** | `KeepAliveLockProvider`, `TrackingLockProviderWrapper` | keep-alive / tracking added around any provider |
+| ***Proxy / AOP advice*** | `MethodProxyScheduledLockAdvisor` | locking is declarative (`@SchedulerLock`), business code stays clean |
+| ***Observer*** | `LockingTaskExecutorListener` (`onLockAttempt`, `onLockAcquired`, `onTaskFinished`, …) → Micrometer | metrics and logging without coupling |
+| ***Thread-local context*** | `LockAssert`, `LockExtender` (deques per thread) | re-entrancy, assertions and in-task extension without passing the lock around |
+| ***Null object*** | `LockingTaskExecutorListener.NO_OP`, `TaskResult.notExecuted()` | no null checks on the hot path |
+| ***Fail-safe over fail-exact*** | "not acquired" = skip this tick | at-most-once per tick, never twice; a skipped tick is the accepted cost |
+
 <a id="quick-start"></a>
-## <span style="color:hsl(128,80%,58%)">6. 🚀 Quick Start</span>
+## <span style="color:hsl(128,80%,58%)">7. 🚀 Quick Start</span>
 
 ### <span style="color:hsl(266,80%,58%)">1. Start infrastructure</span>
 ```bash
@@ -201,7 +409,7 @@ mvn spring-boot:run
 ---
 
 <a id="running-tests"></a>
-## <span style="color:hsl(318,80%,58%)">7. 🧪 Running Tests</span>
+## <span style="color:hsl(318,80%,58%)">8. 🧪 Running Tests</span>
 
 ```bash
 mvn verify   # `mvn test` runs only surefire; the *IT classes run in failsafe's integration-test phase
@@ -214,7 +422,7 @@ Failsafe runs the ITs with `TZ=America/New_York`. `lock_until` holds UTC wall-cl
 ---
 
 <a id="shedlock-710-best-practices-applied"></a>
-## <span style="color:hsl(96,80%,58%)">8. ⏰ ShedLock 7.10 Best Practices Applied</span>
+## <span style="color:hsl(96,80%,58%)">9. ⏰ ShedLock 7.11 Best Practices Applied</span>
 
 ### <span style="color:hsl(233,80%,58%)">1. `MicrometerLockingTaskExecutorListener` — Lock metrics via Micrometer</span>
 Registered in `ShedlockConfig` and wired into [`DefaultLockingTaskExecutor`][DefaultLockingTaskExecutor]. ShedLock's [`@SchedulerLock`][SchedulerLock] advisor picks up the same listener bean, so the annotated schedulers are measured too, not only the programmatic one. Publishes 5 meters per lock name to Prometheus:
@@ -281,7 +489,7 @@ The index cost more than it saved. `lock_until` changes on every lock and unlock
 ---
 
 <a id="maven-commands"></a>
-## <span style="color:hsl(31,80%,58%)">9. 🔨 Maven Commands</span>
+## <span style="color:hsl(31,80%,58%)">10. 🔨 Maven Commands</span>
 
 | Command                                                                                                                                                     | Description                                                                                    |
 |-------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
@@ -297,7 +505,7 @@ The index cost more than it saved. `lock_until` changes on every lock and unlock
 ---
 
 <a id="key-shedlock-notes"></a>
-## <span style="color:hsl(168,80%,58%)">10. ⏰ Key ShedLock Notes</span>
+## <span style="color:hsl(168,80%,58%)">11. ⏰ Key ShedLock Notes</span>
 
 > **IMPORTANT**: If the database is unreachable at startup, the Flyway migration fails and **the application doesn't start at all**, so start PostgreSQL first (`docker compose up -d`) and let its health check pass. If the database goes away while the app runs, each job's lock attempt fails: that run is skipped and logged, and the next tick tries again.
 
@@ -314,17 +522,17 @@ The index cost more than it saved. `lock_until` changes on every lock and unlock
 
 [AnsiOutput]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot/src/main/java/org/springframework/boot/ansi/AnsiOutput.java
 [Container]: https://github.com/testcontainers/testcontainers-java/blob/2.0.5/modules/junit-jupiter/src/main/java/org/testcontainers/junit/jupiter/Container.java
-[DefaultLockingTaskExecutor]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/DefaultLockingTaskExecutor.java
-[EnableSchedulerLock]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/EnableSchedulerLock.java
-[JdbcTemplateLockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/providers/jdbc/shedlock-provider-jdbc-template/src/main/java/net/javacrumbs/shedlock/provider/jdbctemplate/JdbcTemplateLockProvider.java
-[KeepAliveLockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/support/KeepAliveLockProvider.java
-[LockAssert]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockAssert.java
-[LockExtender]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockExtender.java
-[LockingTaskExecutor]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockingTaskExecutor.java
-[LockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockProvider.java
-[LockProviderToUse]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/LockProviderToUse.java
+[DefaultLockingTaskExecutor]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/DefaultLockingTaskExecutor.java
+[EnableSchedulerLock]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/EnableSchedulerLock.java
+[JdbcTemplateLockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/providers/jdbc/shedlock-provider-jdbc-template/src/main/java/net/javacrumbs/shedlock/provider/jdbctemplate/JdbcTemplateLockProvider.java
+[KeepAliveLockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/support/KeepAliveLockProvider.java
+[LockAssert]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockAssert.java
+[LockExtender]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockExtender.java
+[LockingTaskExecutor]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockingTaskExecutor.java
+[LockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/LockProvider.java
+[LockProviderToUse]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/LockProviderToUse.java
 [Scheduled]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-context/src/main/java/org/springframework/scheduling/annotation/Scheduled.java
-[SchedulerLock]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.10.1/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/SchedulerLock.java
+[SchedulerLock]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/spring/shedlock-spring/src/main/java/net/javacrumbs/shedlock/spring/annotation/SchedulerLock.java
 [SimpleAsyncTaskScheduler]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-context/src/main/java/org/springframework/scheduling/concurrent/SimpleAsyncTaskScheduler.java
 [ThreadPoolTaskScheduler]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-context/src/main/java/org/springframework/scheduling/concurrent/ThreadPoolTaskScheduler.java
 [Transactional]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-tx/src/main/java/org/springframework/transaction/annotation/Transactional.java
