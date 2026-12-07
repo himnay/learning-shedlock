@@ -194,7 +194,7 @@ grabbed with one conditional SQL statement, and a Spring AOP advisor that wraps 
 
 <a id="shedlock-internals-1"></a>
 
-### 6.1 Module map
+### <span style="color:hsl(20,80%,58%)">6.1 Module map</span>
 
 | Module | Key types | Job |
 |---|---|---|
@@ -207,7 +207,7 @@ grabbed with one conditional SQL statement, and a Spring AOP advisor that wraps 
 
 <a id="shedlock-internals-2"></a>
 
-### 6.2 Design
+### <span style="color:hsl(80,80%,50%)">6.2 Design</span>
 
 ```mermaid
 classDiagram
@@ -278,7 +278,7 @@ classDiagram
 
 <a id="shedlock-internals-3"></a>
 
-### 6.3 One scheduled tick on two nodes — sequence
+### <span style="color:hsl(300,70%,60%)">6.3 One scheduled tick on two nodes — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -326,7 +326,7 @@ sequenceDiagram
 
 <a id="shedlock-internals-4"></a>
 
-### 6.4 Keep-alive and lock extension
+### <span style="color:hsl(165,80%,45%)">6.4 Keep-alive and lock extension</span>
 
 ```mermaid
 sequenceDiagram
@@ -355,7 +355,7 @@ sequenceDiagram
 
 <a id="shedlock-internals-5"></a>
 
-### 6.5 Spring integration
+### <span style="color:hsl(45,80%,50%)">6.5 Spring integration</span>
 
 - ***`@EnableSchedulerLock(interceptMode = PROXY_METHOD)`*** (default; this repo sets it explicitly) registers
   `MethodProxyScheduledLockAdvisor`: an `AnnotationMatchingPointcut` on `@SchedulerLock`, so ***any*** proxied call
@@ -370,7 +370,7 @@ sequenceDiagram
 
 <a id="shedlock-internals-6"></a>
 
-### 6.6 Design patterns and principles in ShedLock
+### <span style="color:hsl(260,60%,65%)">6.6 Design patterns and principles in ShedLock</span>
 
 | Pattern / principle | Where | What it buys |
 |---|---|---|
