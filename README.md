@@ -1,6 +1,7 @@
 # <span style="color:hsl(3,80%,58%)">Learning ShedLock</span>
 
-## <span style="color:hsl(141,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(141,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧰 [Stack](#stack)
 2. ⏰ [Why distributed locking?](#why-distributed-locking)
@@ -23,7 +24,7 @@
 Production-grade Spring Boot demonstration of **ShedLock** — distributed scheduler locking with JDBC/PostgreSQL, KeepAlive, programmatic locking, Flyway, Prometheus, and Testcontainers.
 
 <a id="stack"></a>
-## <span style="color:hsl(278,80%,58%)">1. 🧰 Stack</span>
+## <span style="color:hsl(278,80%,58%)">1. 🧰 <a name="h-01-stack"><img src="images/icons/heading/README/01-stack.svg" height="36" align="middle" alt="Stack"></a></span>
 
 | Component     | Version / Detail                                         |
 |---------------|----------------------------------------------------------|
@@ -40,7 +41,7 @@ Production-grade Spring Boot demonstration of **ShedLock** — distributed sched
 ---
 
 <a id="why-distributed-locking"></a>
-## <span style="color:hsl(56,80%,50%)">2. ⏰ Why distributed locking?</span>
+## <span style="color:hsl(56,80%,50%)">2. ⏰ <a name="h-02-why-distributed-locking"><img src="images/icons/heading/README/02-why-distributed-locking.svg" height="36" align="middle" alt="Why distributed locking?"></a></span>
 
 ![Distributed lock: the problem and the solution](image/distributed-lock-problem-solution.png)
 
@@ -68,7 +69,7 @@ drift. Note ShedLock is a *scheduler* lock, not a general mutual-exclusion primi
 makes no fairness or queuing guarantees like a full lock manager.
 
 <a id="shedlock-concepts-demonstrated"></a>
-## <span style="color:hsl(193,80%,58%)">3. ⏰ ShedLock Concepts Demonstrated</span>
+## <span style="color:hsl(193,80%,58%)">3. ⏰ <a name="h-03-shedlock-concepts-demonstrated"><img src="images/icons/heading/README/03-shedlock-concepts-demonstrated.svg" height="36" align="middle" alt="ShedLock Concepts Demonstrated"></a></span>
 
 ### <span style="color:hsl(331,80%,58%)">1. Standard `@SchedulerLock` (ReportScheduler)</span>
 ```java
@@ -153,7 +154,7 @@ Spring Boot's default scheduler is a [`ThreadPoolTaskScheduler`][ThreadPoolTaskS
 ---
 
 <a id="design-patterns"></a>
-## <span style="color:hsl(213,80%,58%)">4. 🏗️ Design Patterns</span>
+## <span style="color:hsl(213,80%,58%)">4. 🏗️ <a name="h-04-design-patterns"><img src="images/icons/heading/README/04-design-patterns.svg" height="36" align="middle" alt="Design Patterns"></a></span>
 
 | Pattern         | Where Applied                                                                                                 |
 |-----------------|---------------------------------------------------------------------------------------------------------------|
@@ -165,7 +166,7 @@ Spring Boot's default scheduler is a [`ThreadPoolTaskScheduler`][ThreadPoolTaskS
 ---
 
 <a id="shedlock-table"></a>
-## <span style="color:hsl(351,80%,58%)">5. 🗄️ ShedLock Table</span>
+## <span style="color:hsl(351,80%,58%)">5. 🗄️ <a name="h-05-shedlock-table"><img src="images/icons/heading/README/05-shedlock-table.svg" height="36" align="middle" alt="ShedLock Table"></a></span>
 
 Created automatically by Flyway (`V1__create_shedlock_table.sql`):
 
@@ -184,7 +185,8 @@ The primary key on `name` is the only index ShedLock needs: every statement it r
 
 <a id="shedlock-internals"></a>
 
-## <span style="color:hsl(270,70%,62%)">6. 🔬 Internals: ShedLock 7.11</span>
+<a id="6--internals-shedlock-711"></a>
+## <span style="color:hsl(270,70%,62%)">6. 🔬 <a name="h-06-internals-shedlock-7-11"><img src="images/icons/heading/README/06-internals-shedlock-7-11.svg" height="36" align="middle" alt="Internals: ShedLock 7.11"></a></span>
 
 Read from the 7.11.0 sources of `shedlock-core`, `shedlock-spring`, `shedlock-provider-jdbc-template` and
 `shedlock-sql-support` (where the SQL lives). ShedLock is small: a ***lease row per lock name*** in a shared table,
@@ -384,7 +386,7 @@ sequenceDiagram
 | ***Fail-safe over fail-exact*** | "not acquired" = skip this tick | at-most-once per tick, never twice; a skipped tick is the accepted cost |
 
 <a id="quick-start"></a>
-## <span style="color:hsl(128,80%,58%)">7. 🚀 Quick Start</span>
+## <span style="color:hsl(128,80%,58%)">7. 🚀 <a name="h-07-quick-start"><img src="images/icons/heading/README/07-quick-start.svg" height="36" align="middle" alt="Quick Start"></a></span>
 
 ### <span style="color:hsl(266,80%,58%)">1. Start infrastructure</span>
 ```bash
@@ -409,7 +411,7 @@ mvn spring-boot:run
 ---
 
 <a id="running-tests"></a>
-## <span style="color:hsl(318,80%,58%)">8. 🧪 Running Tests</span>
+## <span style="color:hsl(318,80%,58%)">8. 🧪 <a name="h-08-running-tests"><img src="images/icons/heading/README/08-running-tests.svg" height="36" align="middle" alt="Running Tests"></a></span>
 
 ```bash
 mvn verify   # `mvn test` runs only surefire; the *IT classes run in failsafe's integration-test phase
@@ -422,7 +424,7 @@ Failsafe runs the ITs with `TZ=America/New_York`. `lock_until` holds UTC wall-cl
 ---
 
 <a id="shedlock-710-best-practices-applied"></a>
-## <span style="color:hsl(96,80%,58%)">9. ⏰ ShedLock 7.11 Best Practices Applied</span>
+## <span style="color:hsl(96,80%,58%)">9. ⏰ <a name="h-09-shedlock-7-11-best-practices-applied"><img src="images/icons/heading/README/09-shedlock-7-11-best-practices-applied.svg" height="36" align="middle" alt="ShedLock 7.11 Best Practices Applied"></a></span>
 
 ### <span style="color:hsl(233,80%,58%)">1. `MicrometerLockingTaskExecutorListener` — Lock metrics via Micrometer</span>
 Registered in `ShedlockConfig` and wired into [`DefaultLockingTaskExecutor`][DefaultLockingTaskExecutor]. ShedLock's [`@SchedulerLock`][SchedulerLock] advisor picks up the same listener bean, so the annotated schedulers are measured too, not only the programmatic one. Publishes 5 meters per lock name to Prometheus:
@@ -489,7 +491,7 @@ The index cost more than it saved. `lock_until` changes on every lock and unlock
 ---
 
 <a id="maven-commands"></a>
-## <span style="color:hsl(31,80%,58%)">10. 🔨 Maven Commands</span>
+## <span style="color:hsl(31,80%,58%)">10. 🔨 <a name="h-10-maven-commands"><img src="images/icons/heading/README/10-maven-commands.svg" height="36" align="middle" alt="Maven Commands"></a></span>
 
 | Command                                                                                                                                                     | Description                                                                                    |
 |-------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
@@ -505,7 +507,7 @@ The index cost more than it saved. `lock_until` changes on every lock and unlock
 ---
 
 <a id="key-shedlock-notes"></a>
-## <span style="color:hsl(168,80%,58%)">11. ⏰ Key ShedLock Notes</span>
+## <span style="color:hsl(168,80%,58%)">11. ⏰ <a name="h-11-key-shedlock-notes"><img src="images/icons/heading/README/11-key-shedlock-notes.svg" height="36" align="middle" alt="Key ShedLock Notes"></a></span>
 
 > **IMPORTANT**: If the database is unreachable at startup, the Flyway migration fails and **the application doesn't start at all**, so start PostgreSQL first (`docker compose up -d`) and let its health check pass. If the database goes away while the app runs, each job's lock attempt fails: that run is skipped and logged, and the next tick tries again.
 
