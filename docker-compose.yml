@@ -2,7 +2,7 @@ services:
 
   # ── PostgreSQL ─────────────────────────────────────────────────────────────
   postgres:
-    image: postgres:19beta1  # -alpine variant of 19beta1 is broken (missing postgres user)
+    image: postgres:19
     container_name: shedlock-postgres
     ports:
       - "5433:5432"

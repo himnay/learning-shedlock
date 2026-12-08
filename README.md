@@ -32,7 +32,7 @@ Production-grade Spring Boot demonstration of **ShedLock** — distributed sched
 | Spring Boot   | 4.1.2 (via super-pom 1.2.2, as of 2026)                  |
 | ShedLock      | 7.11.0 (as of 2026)                                      |
 | Lock Provider | JdbcTemplateLockProvider (PostgreSQL)                    |
-| Database      | PostgreSQL 19beta1 (Docker Compose), 18 (Testcontainers) |
+| Database      | PostgreSQL 19 (Docker Compose), 18 (Testcontainers) |
 | Migrations    | Flyway                                                   |
 | Observability | Micrometer + Prometheus + Grafana                        |
 | Tests         | JUnit 6 + Testcontainers 2 + Awaitility                  |
