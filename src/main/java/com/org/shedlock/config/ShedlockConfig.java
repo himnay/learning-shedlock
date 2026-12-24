@@ -24,7 +24,7 @@ import java.util.concurrent.ScheduledExecutorService;
 @EnableSchedulerLock(
         defaultLockAtMostFor = "${shedlock.default-lock-at-most-for:30s}",
         defaultLockAtLeastFor = "${shedlock.default-lock-at-least-for:10s}",
-        interceptMode = EnableSchedulerLock.InterceptMode.PROXY_METHOD   // fix 7: explicit — prevents silent breakage if AOP order changes
+        interceptMode = EnableSchedulerLock.InterceptMode.PROXY_METHOD   // the default, spelled out: a proxy around the job method takes the lock
 )
 public class ShedlockConfig {
 
@@ -71,32 +71,32 @@ public class ShedlockConfig {
     }
 
     /**
-     * fix 1: Micrometer listener — publishes 5 meters per lock:
+     * Micrometer listener — publishes 5 meters per lock:
      *   shedlock.lock.attempts, shedlock.lock.acquired, shedlock.lock.not.acquired,
      *   shedlock.execution.duration, shedlock.execution.active
      *
-     * registerMetricsFor() pre-creates gauges so they appear in Prometheus
-     * from startup, even before the first execution.
+     * registerMetricsFor() creates them at startup, so Prometheus sees them before the first run.
+     * The names come from the configuration, because each lock name can be overridden there.
      *
      * ShedLock's @SchedulerLock advisor looks up a LockingTaskExecutorListener bean as well, so
      * this one listener measures the annotated schedulers and the programmatic executor below.
      */
     @Bean
-    public MicrometerLockingTaskExecutorListener micrometerLockListener(MeterRegistry registry) {
+    public MicrometerLockingTaskExecutorListener micrometerLockListener(
+            MeterRegistry registry, ShedlockProperties properties) {
         var listener = new MicrometerLockingTaskExecutorListener(registry);
         listener.registerMetricsFor(
-                LockNames.REPORT,
-                LockNames.CLEANUP,
-                LockNames.NOTIFICATION,
-                LockNames.CUSTOM_LOCK
+                properties.getReport().getLockName(),
+                properties.getCleanup().getLockName(),
+                properties.getNotification().getLockName(),
+                properties.getCustomLock().getLockName()
         );
         return listener;
     }
 
     /**
-     * fix 2: LockingTaskExecutor for programmatic locking.
-     * Wraps jdbcLockProvider with the Micrometer listener so CustomLockScheduler
-     * gets metrics without managing unlock() in a finally block.
+     * Runs a task under a lock taken in code instead of by annotation (see CustomLockScheduler).
+     * It unlocks by itself, and the listener counts its runs like those of the annotated jobs.
      */
     @Bean
     public LockingTaskExecutor lockingTaskExecutor(

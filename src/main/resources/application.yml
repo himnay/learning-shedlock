@@ -9,7 +9,7 @@ spring:
     active: local
   output:
     ansi:
-      enabled: always   # fix 9: force ANSI colours — DETECT fails in IDEs and piped output
+      enabled: always   # DETECT drops the colours when the output isn't a terminal (IDE, pipe)
   threads:
     virtual:
       enabled: true
@@ -50,7 +50,7 @@ management:
       access: read-only
   info:
     git:
-      mode: full
+      mode: simple   # full would publish the committer's name and email
     build:
       enabled: true
     env:
@@ -80,7 +80,7 @@ shedlock:
     lock-name: cleanupScheduler
     fixed-rate-ms: 60000
     lock-at-most-for: 5m
-    lock-at-least-for: 1m
+    lock-at-least-for: 50s   # just under fixed-rate-ms: at a full 60s the job finds its own lock still held and skips runs
   notification:
     lock-name: notificationScheduler
     cron: "0 */2 * * * *"
@@ -99,8 +99,6 @@ info:
     version: 0.0.1-SNAPSHOT
 
 logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
   level:
     root: INFO
     com.org.shedlock: DEBUG

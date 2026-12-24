@@ -30,7 +30,7 @@ public class CleanupScheduler extends AbstractScheduler {
     @SchedulerLock(
             name = "${shedlock.cleanup.lock-name:cleanupScheduler}",
             lockAtMostFor = "${shedlock.cleanup.lock-at-most-for:5m}",
-            lockAtLeastFor = "${shedlock.cleanup.lock-at-least-for:1m}"
+            lockAtLeastFor = "${shedlock.cleanup.lock-at-least-for:50s}"
     )
     public void runDataCleanup() {
         executeScheduledTask();

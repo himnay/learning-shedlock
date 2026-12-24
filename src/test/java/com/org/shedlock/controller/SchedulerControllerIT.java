@@ -44,9 +44,9 @@ class SchedulerControllerIT extends AbstractPostgresIT {
                 .extracting(SchedulerStatus::name, SchedulerStatus::schedule,
                         SchedulerStatus::lockAtMostFor, SchedulerStatus::lockAtLeastFor)
                 .containsExactly(
-                        tuple("reportScheduler", "*/5 * * * * *", "30s", "10s"),
+                        tuple("reportScheduler", "*/5 * * * * *", "30s", "2s"),
                         tuple("cleanupScheduler", "every 5s", "30s", "2s"),
-                        tuple("notificationScheduler", "*/10 * * * * *", "30s", "10s"),
+                        tuple("notificationScheduler", "*/10 * * * * *", "30s", "2s"),
                         tuple("customLockScheduler", "every 7s", "30s", "2s"));
     }
 

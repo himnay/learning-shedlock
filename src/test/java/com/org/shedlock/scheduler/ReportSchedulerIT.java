@@ -4,7 +4,6 @@ import com.org.shedlock.support.AbstractPostgresIT;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import net.javacrumbs.shedlock.core.LockAssert;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
 
 /**
  * Integration tests that verify ShedLock creates lock records in PostgreSQL.
@@ -74,49 +72,8 @@ class ReportSchedulerIT extends AbstractPostgresIT {
     }
 
     @Test
-    @DisplayName("Report scheduler writes a lock record to shedlock table")
-    void reportSchedulerCreatesLockRecord() {
-        Awaitility.await()
-                .atMost(20, TimeUnit.SECONDS)
-                .pollInterval(500, TimeUnit.MILLISECONDS)
-                .untilAsserted(() -> {
-                    List<Map<String, Object>> locks = jdbcTemplate.queryForList(
-                            "SELECT name, locked_by FROM shedlock WHERE name = 'reportScheduler'"
-                    );
-                    assertThat(locks).isNotEmpty();
-                    assertThat(locks.get(0).get("name")).isEqualTo("reportScheduler");
-                    assertThat(locks.get(0).get("locked_by")).isNotNull();
-                });
-    }
-
-    @Test
-    @DisplayName("Custom lock scheduler writes a lock record to shedlock table")
-    void customLockSchedulerCreatesLockRecord() {
-        Awaitility.await()
-                .atMost(20, TimeUnit.SECONDS)
-                .pollInterval(500, TimeUnit.MILLISECONDS)
-                .untilAsserted(() -> {
-                    List<Map<String, Object>> locks = jdbcTemplate.queryForList(
-                            "SELECT name FROM shedlock WHERE name = 'customLockScheduler'"
-                    );
-                    assertThat(locks).isNotEmpty();
-                });
-    }
-
-    @Test
-    @DisplayName("LockAssert.assertLocked() does not throw in test mode with TestHelper enabled")
-    void lockAssertDoesNotThrowInTestMode() {
-        LockAssert.TestHelper.makeAllAssertsPass(true);
-        try {
-            assertThatNoException().isThrownBy(LockAssert::assertLocked);
-        } finally {
-            LockAssert.TestHelper.makeAllAssertsPass(false);   // static flag: never leak it
-        }
-    }
-
-    @Test
-    @DisplayName("Multiple schedulers create lock records in shedlock table")
-    void multipleSchedulersCreateLockRecords() {
+    @DisplayName("All four schedulers fire and take their lock")
+    void allSchedulersCreateLockRecords() {
         Awaitility.await()
                 .atMost(30, TimeUnit.SECONDS)
                 .pollInterval(1, TimeUnit.SECONDS)

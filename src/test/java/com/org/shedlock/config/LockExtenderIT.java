@@ -7,7 +7,9 @@ import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockExtender;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
+import net.javacrumbs.shedlock.core.SimpleLock;
 import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,22 @@ class LockExtenderIT extends AbstractPostgresIT {
             );
             assertThat(extended).isTrue();
         }, config);
+    }
+
+    @Test
+    @DisplayName("KeepAliveLockProvider pushes lock_until out by itself after lockAtMostFor/2")
+    void keepAliveRenewsTheLock() {
+        SimpleLock lock = keepAliveLockProvider.lock(new LockConfiguration(
+                Instant.now(), "keepAliveRenewal", Duration.ofSeconds(30), Duration.ZERO)).orElseThrow();
+        try {
+            // 30 s is the shortest lock KeepAlive accepts, so the first renewal comes after 15 s.
+            // Until then lock_until is exactly 30 s after locked_at.
+            Awaitility.await().atMost(Duration.ofSeconds(25)).until(() -> jdbcTemplate.queryForObject(
+                    "SELECT lock_until > locked_at + interval '40 seconds' FROM shedlock WHERE name = 'keepAliveRenewal'",
+                    Boolean.class));
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Test

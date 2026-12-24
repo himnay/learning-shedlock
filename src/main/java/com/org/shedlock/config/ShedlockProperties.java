@@ -33,7 +33,7 @@ public class ShedlockProperties {
 
     @Data
     public static class Report {
-        private String lockName = "reportScheduler";
+        private String lockName = LockNames.REPORT;
         private Duration lockAtMostFor = Duration.ofSeconds(30);
         private Duration lockAtLeastFor = Duration.ofSeconds(10);
         private String cron = "0 */1 * * * *";
@@ -41,15 +41,15 @@ public class ShedlockProperties {
 
     @Data
     public static class Cleanup {
-        private String lockName = "cleanupScheduler";
+        private String lockName = LockNames.CLEANUP;
         private Duration lockAtMostFor = Duration.ofMinutes(5);
-        private Duration lockAtLeastFor = Duration.ofMinutes(1);
+        private Duration lockAtLeastFor = Duration.ofSeconds(50);
         private long fixedRateMs = 60000;
     }
 
     @Data
     public static class Notification {
-        private String lockName = "notificationScheduler";
+        private String lockName = LockNames.NOTIFICATION;
         private Duration lockAtMostFor = Duration.ofSeconds(30);
         private Duration lockAtLeastFor = Duration.ofSeconds(10);
         private String cron = "0 */2 * * * *";
@@ -57,7 +57,7 @@ public class ShedlockProperties {
 
     @Data
     public static class CustomLock {
-        private String lockName = "customLockScheduler";
+        private String lockName = LockNames.CUSTOM_LOCK;
         private Duration lockAtMostFor = Duration.ofMinutes(1);
         private Duration lockAtLeastFor = Duration.ofMinutes(1);
         private long fixedRateMs = 90000;

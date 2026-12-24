@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 
 /**
- * Demonstrates programmatic locking via LockingTaskExecutor (fix 2).
+ * Demonstrates programmatic locking via LockingTaskExecutor.
  *
  * LockingTaskExecutor vs raw LockProvider.lock():
  *  - Handles unlock() automatically — no risk of forgetting the finally block.
@@ -38,11 +38,9 @@ public class CustomLockScheduler {
                     (LockingTaskExecutor.Task) this::executeBusinessLogic,
                     createLockConfiguration(config)
             );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         } catch (Throwable ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-                return;
-            }
             log.error("[{}] Task execution failed", config.getLockName(), ex);
         }
     }

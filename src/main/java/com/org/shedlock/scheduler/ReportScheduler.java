@@ -17,9 +17,10 @@ import java.time.LocalDateTime;
  * Key points:
  *  - @SchedulerLock coordinates distributed locking: only one node executes this at a time.
  *  - LockAssert.assertLocked() (in parent) verifies lock is held — acts as a safety net.
- *  - lockAtMostFor: max time the lock is held if the process dies (prevents stuck locks).
+ *  - lockAtMostFor: when the lock expires by itself, so a dead node can't block the job for good.
+ *    A job that runs longer than this loses its lock while it is still working.
  *  - lockAtLeastFor: min time the lock is held even if the task finishes early
- *    (prevents multiple nodes racing on the same cron tick due to clock skew).
+ *    (a node whose clock runs a little late would otherwise run the same tick again).
  *  - LockExtender.extendActiveLock(): extends the held lock mid-task when the task itself
  *    finds out it needs longer than lockAtMostFor. Works here because the report runs on the
  *    plain JDBC provider; KeepAlive locks can't be extended by hand (see CleanupScheduler).

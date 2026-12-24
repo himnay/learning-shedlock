@@ -6,12 +6,14 @@ spring:
 shedlock:
   report:
     cron: "*/5 * * * * *"
+    lock-at-least-for: 2s
   cleanup:
     fixed-rate-ms: 5000
     lock-at-most-for: 30s
     lock-at-least-for: 2s
   notification:
     cron: "*/10 * * * * *"
+    lock-at-least-for: 2s
   custom-lock:
     fixed-rate-ms: 7000
     lock-at-most-for: 30s

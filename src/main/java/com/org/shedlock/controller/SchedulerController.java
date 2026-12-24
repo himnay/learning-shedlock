@@ -92,6 +92,7 @@ public class SchedulerController {
         ));
     }
 
+    /** Every row of the lock table. Rows are never deleted: a free lock has a lock_until in the past. */
     @GetMapping("/locks")
     public ResponseEntity<List<Map<String, Object>>> getActiveLocks() {
         List<Map<String, Object>> locks = jdbcTemplate.queryForList(LOCKS_SQL + "ORDER BY locked_at DESC");
