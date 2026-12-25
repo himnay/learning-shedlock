@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant J as Cleanup job
+    participant K as KeepAlive thread
+    participant DB as shedlock table
+    J->>DB: lock for 5 min
+    J->>K: start renewing
+    loop every 2.5 min while the job runs
+        K->>DB: lock_until = now + 5 min, if the lock is still valid
+    end
+    J->>K: job finished, stop renewing
+    J->>DB: unlock

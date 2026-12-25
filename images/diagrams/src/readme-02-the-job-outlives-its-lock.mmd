@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant A as Node A
+    participant DB as shedlock table
+    participant B as Node B
+    A->>DB: 12:00:00 lock for 30 s
+    DB-->>A: the lock is yours
+    Note over A: the report takes 90 s today
+    Note over DB: 12:00:30 the lock has expired
+    B->>DB: 12:01:00 lock for 30 s
+    DB-->>B: the lock is yours
+    Note over A,B: both nodes run the report until 12:01:30

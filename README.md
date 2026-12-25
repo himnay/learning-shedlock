@@ -63,20 +63,7 @@ If two nodes send it at the same moment, PostgreSQL lets one of them change the 
 
 This is one run of the report job. It takes half a second, and its lock is set to at most 30 and at least 10 seconds:
 
-```mermaid
-sequenceDiagram
-    participant A as Node A
-    participant DB as shedlock table
-    participant B as Node B
-    Note over A,B: 12:00:00, the job fires on both nodes
-    A->>DB: lock for 30 s, if lock_until has passed
-    DB-->>A: 1 row changed: the lock is yours
-    B->>DB: lock for 30 s, if lock_until has passed
-    DB-->>B: 0 rows changed: skip this run
-    A->>A: run the job
-    A->>DB: unlock: lock_until = 12:00:10
-    Note over DB: from 12:00:10 the lock is free again
-```
+<img src="images/diagrams/readme-01-how-does-shedlock-work.jpg" width="1000" alt="How does ShedLock work?">
 
 Unlocking doesn't delete the row. It moves `lock_until` back, either to now or, as here, to the end of the minimum time.
 
@@ -136,19 +123,7 @@ A killed process never unlocks. Its row keeps the `lock_until` it was given, the
 
 `lockAtMostFor` doesn't stop a job. If the report needs 90 seconds and the lock ends after 30, node A keeps working without a lock:
 
-```mermaid
-sequenceDiagram
-    participant A as Node A
-    participant DB as shedlock table
-    participant B as Node B
-    A->>DB: 12:00:00 lock for 30 s
-    DB-->>A: the lock is yours
-    Note over A: the report takes 90 s today
-    Note over DB: 12:00:30 the lock has expired
-    B->>DB: 12:01:00 lock for 30 s
-    DB-->>B: the lock is yours
-    Note over A,B: both nodes run the report until 12:01:30
-```
+<img src="images/diagrams/readme-02-the-job-outlives-its-lock.jpg" width="814" alt="The job outlives its lock">
 
 Nothing warns either node. So ShedLock gives you "normally only one node", not "never two". **Write jobs so that a second run does no harm**, for example by marking each processed row.
 
@@ -159,19 +134,7 @@ If you can't predict how long a job takes, a long `lockAtMostFor` is a poor answ
 
 **Automatically, with `KeepAliveLockProvider`.** It wraps the JDBC provider. A background thread moves `lock_until` forward each time half of `lockAtMostFor` has passed. If the node dies, the thread dies with it, and the lock ends at the last value it wrote. So `lockAtMostFor` no longer has to cover the longest run and can be short.
 
-```mermaid
-sequenceDiagram
-    participant J as Cleanup job
-    participant K as KeepAlive thread
-    participant DB as shedlock table
-    J->>DB: lock for 5 min
-    J->>K: start renewing
-    loop every 2.5 min while the job runs
-        K->>DB: lock_until = now + 5 min, if the lock is still valid
-    end
-    J->>K: job finished, stop renewing
-    J->>DB: unlock
-```
+<img src="images/diagrams/readme-03-keeping-the-lock-during-a-long-job.jpg" width="1000" alt="Keeping the lock during a long job">
 
 It needs a `lockAtMostFor` of at least 30 seconds. If a renewal comes too late, for instance after a long pause of the JVM, it only logs `Can't extend …`. The job isn't told and keeps running.
 
@@ -350,37 +313,7 @@ The integration tests run with `TZ=America/New_York`. In that zone, a mistake wi
 
 You don't need this section to use ShedLock. It shows which class does which part of the work described above, read from the 7.11.0 code (as of 2026).
 
-```mermaid
-classDiagram
-    direction LR
-    class LockProvider {
-        <<interface>>
-        lock(config) Optional~SimpleLock~
-    }
-    class KeepAliveLockProvider
-    class StorageBasedLockProvider {
-        insert, else update
-    }
-    class JdbcTemplateLockProvider
-    class StorageAccessor {
-        <<interface>>
-        insertRecord(config)
-        updateRecord(config)
-        extend(config)
-        unlock(config)
-    }
-    class SqlStatementsSource {
-        SQL text per database
-    }
-    DefaultLockingTaskExecutor --> LockProvider : lock, run, unlock
-    LockProvider <|.. KeepAliveLockProvider
-    LockProvider <|.. StorageBasedLockProvider
-    KeepAliveLockProvider o-- StorageBasedLockProvider : renews its locks
-    StorageBasedLockProvider <|-- JdbcTemplateLockProvider
-    StorageBasedLockProvider --> StorageAccessor
-    StorageAccessor <|.. JdbcTemplateStorageAccessor
-    JdbcTemplateStorageAccessor --> SqlStatementsSource
-```
+<img src="images/diagrams/readme-04-internals-shedlock-7-11.jpg" width="608" alt="Internals: ShedLock 7.11">
 
 - [`DefaultLockingTaskExecutor`][DefaultLockingTaskExecutor] is the centre: it takes the lock, runs the task and unlocks in a `finally` block. The proxy of section 6 creates one for each call. If the thread already holds the lock with this name, the task simply runs.
 - [`StorageBasedLockProvider`][StorageBasedLockProvider] holds the logic "insert the row the first time, update it afterwards". Every kind of store uses it, and only the `StorageAccessor` below it differs.

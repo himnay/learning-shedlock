@@ -1,0 +1,29 @@
+classDiagram
+    direction TB
+    class LockProvider {
+        <<interface>>
+        lock(config) Optional~SimpleLock~
+    }
+    class KeepAliveLockProvider
+    class StorageBasedLockProvider {
+        insert, else update
+    }
+    class JdbcTemplateLockProvider
+    class StorageAccessor {
+        <<interface>>
+        insertRecord(config)
+        updateRecord(config)
+        extend(config)
+        unlock(config)
+    }
+    class SqlStatementsSource {
+        SQL text per database
+    }
+    DefaultLockingTaskExecutor --> LockProvider : lock, run, unlock
+    LockProvider <|.. KeepAliveLockProvider
+    LockProvider <|.. StorageBasedLockProvider
+    KeepAliveLockProvider o-- StorageBasedLockProvider : renews its locks
+    StorageBasedLockProvider <|-- JdbcTemplateLockProvider
+    StorageBasedLockProvider --> StorageAccessor
+    StorageAccessor <|.. JdbcTemplateStorageAccessor
+    JdbcTemplateStorageAccessor --> SqlStatementsSource

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant A as Node A
+    participant DB as shedlock table
+    participant B as Node B
+    Note over A,B: 12:00:00, the job fires on both nodes
+    A->>DB: lock for 30 s, if lock_until has passed
+    DB-->>A: 1 row changed: the lock is yours
+    B->>DB: lock for 30 s, if lock_until has passed
+    DB-->>B: 0 rows changed: skip this run
+    A->>A: run the job
+    A->>DB: unlock: lock_until = 12:00:10
+    Note over DB: from 12:00:10 the lock is free again
