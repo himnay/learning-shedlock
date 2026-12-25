@@ -99,6 +99,12 @@ info:
     version: 0.0.1-SNAPSHOT
 
 logging:
+  file:
+    path: ${LOG_DIR:logs}   # used in logback-spring.xml
+  structured:
+    json:
+      add:
+        service: ${spring.application.name}   # to search by application in Splunk
   level:
     root: INFO
     com.org.shedlock: DEBUG

@@ -29,8 +29,9 @@
             <maxHistory>30</maxHistory>
             <totalSizeCap>1GB</totalSizeCap>
         </rollingPolicy>
-        <encoder>
-            <pattern>${FILE_PATTERN}</pattern>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <!-- one line of JSON per log event, for Splunk -->
+            <format>logstash</format>
             <charset>UTF-8</charset>
         </encoder>
     </appender>
@@ -69,10 +70,11 @@
     <logger name="org.springframework.jdbc"        level="WARN"/>
     <logger name="com.zaxxer.hikari"               level="WARN"/>
 
-    <!-- ── local — verbose console only ──────────────────────────────────── -->
+    <!-- ── local — console and file ──────────────────────────────────────── -->
     <springProfile name="local">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ASYNC_FILE"/>
         </root>
     </springProfile>
 

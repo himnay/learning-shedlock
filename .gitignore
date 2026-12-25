@@ -16,8 +16,6 @@ out/
 
 ### Spring Boot ###
 HELP.md
-# logback-spring.xml's file appenders (any profile other than local/test)
-logs/
 
 ### OS ###
 .DS_Store
@@ -27,3 +25,7 @@ logs/
 ### Env / secrets ###
 .env
 *.env.local
+
+# logs of the applications, and the accepted Splunk terms
+**/logs/*
+!/logs/.gitkeep
