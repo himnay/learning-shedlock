@@ -77,10 +77,17 @@ The very first run has no row to update, so a node starts with `INSERT … ON CO
 
 Normally the lock is held while the job runs. The two durations cover the cases where that is too long or too short:
 
+<img src="images/tables/README/lockatmostfor-and-lockatleastfor.webp" width="700" alt="Table: LockAtMostFor and lockAtLeastFor (lockAtMostFor, lockAtLeastFor)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: LockAtMostFor and lockAtLeastFor -->
 | Setting | Question it answers | How to choose it |
 |---|---|---|
 | `lockAtMostFor` | When does the lock end if nobody unlocks it, because the node died? | Clearly longer than the longest normal run. This is also how long a dead node can block the job |
 | `lockAtLeastFor` | How long does the lock stay after a very short run? | Longer than the clocks of your nodes differ, and shorter than the time between two runs |
+
+</details>
 
 `lockAtLeastFor` looks odd at first. Assume node B's clock is two seconds behind node A's. Node A runs the report at 12:00:00, needs half a second and unlocks. When B's clock reaches 12:00:00, the lock is free, and B creates the same report again. With `lockAtLeastFor = 10s` the lock is still there, and B skips.
 
@@ -160,12 +167,19 @@ Use one or the other. Under `KeepAliveLockProvider`, `LockExtender` throws an [`
 
 Each job shows a different way to use the lock. The work itself is only a short `sleep`.
 
+<img src="images/tables/README/the-four-jobs-in-this-project.webp" width="700" alt="Table: The four jobs in this project (ReportScheduler, CleanupScheduler, NotificationScheduler, CustomLockScheduler)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The four jobs in this project -->
 | Job | Fires | Lock at most / at least | What it shows |
 |---|---|---|---|
 | `ReportScheduler` | cron, every minute | 30 s / 10 s | the standard case, and where `LockExtender` goes |
 | `CleanupScheduler` | every 60 s | 5 min / 50 s | a long job with `KeepAliveLockProvider` |
 | `NotificationScheduler` | cron, every 2 minutes | 30 s / 10 s | the shortest form, and how to switch a job off |
 | `CustomLockScheduler` | every 90 s | 1 min / 1 min | locking in code, without the annotation |
+
+</details>
 
 **The standard case** is one annotation next to `@Scheduled`. Names, times and durations come from `application.yml`:
 
@@ -220,6 +234,11 @@ The proxy decides who runs a job, not which thread runs it. Spring Boot's defaul
 
 `MicrometerLockingTaskExecutorListener` counts what happens to each lock. All meters carry the tag `lock.name`:
 
+<img src="images/tables/README/how-do-you-see-what-the-locks-are-doing.webp" width="700" alt="Table: How do you see what the locks are doing? (shedlock.lock.attempts, shedlock.lock.acquired, shedlock.lock.not.acquired, shedlock.execution.duration, shedlock.execution.active)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: How do you see what the locks are doing? -->
 | Meter | Counts |
 |---|---|
 | `shedlock.lock.attempts` | how often this node asked for the lock |
@@ -227,6 +246,8 @@ The proxy decides who runs a job, not which thread runs it. Spring Boot's defaul
 | `shedlock.lock.not.acquired` | how often it skipped, because the lock was held |
 | `shedlock.execution.duration` | how long the job ran |
 | `shedlock.execution.active` | jobs running now |
+
+</details>
 
 A single number says little, because skipping is normal with several nodes. Two patterns matter: `acquired` standing still on **all** nodes means the job no longer runs, and a duration close to `lockAtMostFor` means the lock is about to become too short.
 
@@ -236,7 +257,7 @@ The table itself is visible at `/api/v1/schedulers/locks` and in `/actuator/info
 ## <span style="color:hsl(128,80%,45%)">8. 🚀 <a name="h-08-quick-start"><img src="images/icons/heading/README/08-quick-start.svg" height="36" align="middle" alt="Quick Start"></a></span>
 
 ```bash
-docker compose up -d      # PostgreSQL on 5433, Prometheus, Grafana
+docker compose up -d      # PostgreSQL on 5432, Prometheus, Grafana
 mvn spring-boot:run
 ```
 
@@ -248,6 +269,11 @@ mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8081
 
 Every minute one node logs `Generating daily report` and the other one `Not executing 'reportScheduler'. It's locked.`
 
+<img src="images/tables/README/quick-start.webp" width="700" alt="Table: Quick Start (http://localhost:8080/api/v1/schedulers, http://localhost:8080/api/v1/schedulers/locks, http://localhost:8080/actuator/info, http://localhost:8080/actuator/scheduledtasks, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Quick Start -->
 | URL | Shows |
 |---|---|
 | http://localhost:8080/api/v1/schedulers | the four jobs with their settings |
@@ -257,6 +283,8 @@ Every minute one node logs `Generating daily report` and the other one `Not exec
 | http://localhost:8080/actuator/prometheus | the meters of section 7 |
 | http://localhost:9091 | Prometheus, which reads the node on port 8080 |
 | http://localhost:3001 | Grafana (admin/admin) |
+
+</details>
 
 `insomnia-collection.json` holds the same requests for Insomnia.
 
@@ -285,6 +313,11 @@ mvn verify     # "mvn test" leaves out the *IT classes
 
 A row in the lock table doesn't prove that only one node did the work. The main test, `OnlyOneNodeRunsTheJobIT`, therefore starts two application contexts as two nodes. They share only the database, and the test counts how often the job body really runs:
 
+<img src="images/tables/README/what-do-the-tests-prove.webp" width="700" alt="Table: What do the tests prove? (both nodes fire at the same moment, 20 times, the second node fires after a short job has finished, a node takes the lock and never releases it, a job runs longer than lockAtMostFor)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What do the tests prove? -->
 | Situation | Expected |
 |---|---|
 | both nodes fire at the same moment, 20 times | one run each time |
@@ -292,8 +325,15 @@ A row in the lock table doesn't prove that only one node did the work. The main 
 | a node takes the lock and never releases it | the other node is refused, then runs after `lockAtMostFor` |
 | a job runs longer than `lockAtMostFor` | both nodes are inside the job at the same time |
 
+</details>
+
 The other tests cover the rest:
 
+<img src="images/tables/README/the-other-tests-cover-the-rest.webp" width="700" alt="Table: What the other tests cover (HeldLockStopsJobIT, LockExtenderIT, ShedlockConfigTest, NotificationSchedulerLockAssertTest, NotificationSchedulerCronTest, ReportSchedulerIT, SchedulerControllerIT, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What the other tests cover -->
 | Test class | Checks |
 |---|---|
 | `HeldLockStopsJobIT` | none of the four jobs runs while its lock is held |
@@ -303,6 +343,8 @@ The other tests cover the rest:
 | `NotificationSchedulerCronTest` | `-` switches a cron job off |
 | `ReportSchedulerIT` | all four jobs fire and lock, the metrics count, the table has only its primary key as index |
 | `SchedulerControllerIT`, `ShedlockInfoContributorTest` | the REST and actuator output |
+
+</details>
 
 Testcontainers starts **one** PostgreSQL for all test classes (`AbstractPostgresIT`). With a container per class, JUnit would stop the database while the jobs of Spring's cached contexts still use it, and the JVM would hang at the end.
 
@@ -319,6 +361,11 @@ You don't need this section to use ShedLock. It shows which class does which par
 - [`StorageBasedLockProvider`][StorageBasedLockProvider] holds the logic "insert the row the first time, update it afterwards". Every kind of store uses it, and only the `StorageAccessor` below it differs.
 - `SqlStatementsSource` has one subclass per database. `usingDbTime()` selects `PostgresSqlServerTimeStatementsSource`, in which "now" is `timezone('utc', CURRENT_TIMESTAMP)`.
 
+<img src="images/tables/README/internals-shedlock-7-11.webp" width="700" alt="Table: Internals: ShedLock 7.11 (shedlock-core, shedlock-spring, shedlock-provider-jdbc-template, shedlock-sql-support, shedlock-micrometer)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Internals: ShedLock 7.11 -->
 | Module | Contains |
 |---|---|
 | `shedlock-core` | the executor, `LockAssert`, `LockExtender`, `KeepAliveLockProvider`, the insert-or-update logic |
@@ -327,8 +374,15 @@ You don't need this section to use ShedLock. It shows which class does which par
 | `shedlock-sql-support` | the SQL for each database |
 | `shedlock-micrometer` | the metrics listener |
 
+</details>
+
 If you look for design patterns, ShedLock and this project have clear examples:
 
+<img src="images/tables/README/if-you-look-for-design-patterns-shedlock-and-this.webp" width="700" alt="Table: If you look for design patterns, ShedLock and this project have clear examples (Decorator, Strategy, Proxy, Observer, Template Method)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: If you look for design patterns, ShedLock and this project have clear examples -->
 | Pattern | Where |
 |---|---|
 | Decorator | `KeepAliveLockProvider` adds renewal to another provider |
@@ -337,11 +391,18 @@ If you look for design patterns, ShedLock and this project have clear examples:
 | Observer | `LockingTaskExecutorListener`, used here for the metrics |
 | Template Method | `StorageBasedLockProvider` in ShedLock, `AbstractScheduler` in this project |
 
+</details>
+
 **Why the table has no index on `lock_until`.** It looks like an obvious one to add, and migration `V2` did. But every statement finds its row by `name`, so the index was never used. It even did harm: `lock_until` changes with every lock and unlock, and PostgreSQL can only make a cheap in-page update (HOT, heap-only tuple) if no index covers a changed column. In a test with 500 updates on PostgreSQL 19, none were HOT with the index and all 500 without it. `V3` drops the index. `V2` stays, because Flyway checks that applied migrations never change.
 
 <a id="stack"></a>
 ## <span style="color:hsl(278,80%,58%)">11. 🧰 <a name="h-11-stack"><img src="images/icons/heading/README/11-stack.svg" height="36" align="middle" alt="Stack"></a></span>
 
+<img src="images/tables/README/stack.webp" width="700" alt="Table: Stack (Java, Spring Boot, ShedLock, Database, Monitoring, Tests)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Stack -->
 | Component | Version (as of 2026) |
 |---|---|
 | Java | 27 |
@@ -350,6 +411,8 @@ If you look for design patterns, ShedLock and this project have clear examples:
 | Database | PostgreSQL 19 in Docker Compose, 18 in the tests; schema by Flyway |
 | Monitoring | Micrometer, Prometheus, Grafana |
 | Tests | JUnit 6, Testcontainers 2, Awaitility |
+
+</details>
 
 [DefaultLockingTaskExecutor]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/core/DefaultLockingTaskExecutor.java
 [KeepAliveLockProvider]: https://github.com/lukas-krecan/ShedLock/blob/shedlock-parent-7.11.0/shedlock-core/src/main/java/net/javacrumbs/shedlock/support/KeepAliveLockProvider.java
