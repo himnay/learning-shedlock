@@ -5,15 +5,15 @@ services:
     image: postgres:19
     container_name: shedlock-postgres
     ports:
-      - "5433:5432"
+      - "5432:5432"
     environment:
-      POSTGRES_DB: shedlock_db
-      POSTGRES_USER: shedlock
-      POSTGRES_PASSWORD: shedlock
+      POSTGRES_DB: postgres
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
     volumes:
       - postgres-data:/var/lib/postgresql   # PG18+: mount the parent dir (versioned subdir layout)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U shedlock -d shedlock_db"]
+      test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
