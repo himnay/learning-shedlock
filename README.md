@@ -257,12 +257,11 @@ The table itself is visible at `/api/v1/schedulers/locks` and in `/actuator/info
 ## <span style="color:hsl(128,80%,45%)">8. 🚀 <a name="h-08-quick-start"><img src="images/icons/heading/README/08-quick-start.svg" height="36" align="middle" alt="Quick Start"></a></span>
 
 ```bash
-docker compose -f docker-compose.postgres.yml up -d --wait   # PostgreSQL on 5432
 docker compose up -d      # Prometheus, Grafana
 mvn spring-boot:run
 ```
 
-The database is a PostgreSQL container that all my projects share (`docker-compose.postgres.yml`, the same file in every repo). If it runs already, the command changes nothing. The tables of this project are in the schema `shedlock`.
+The database is the PostgreSQL 19 installed on the machine itself: `localhost:5432`, database `postgres`, user and password `admin`. All my projects share it, and the tables of this one are in the schema `shedlock`. On a new machine, [install PostgreSQL](https://www.postgresql.org/download/) and create the user with `sudo -u postgres psql -c "create role admin superuser login password 'admin'"`.
 
 To see the lock at work, start a second node in another terminal:
 
