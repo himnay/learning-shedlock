@@ -22,12 +22,14 @@ spring:
     password: ${POSTGRES_PASSWORD:admin}
     driver-class-name: org.postgresql.Driver
     hikari:
+      schema: shedlock   # own schema: other projects use the same database
       pool-name: ShedlockHikariPool
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 30000
       idle-timeout: 600000
   flyway:
+    default-schema: shedlock   # Flyway creates it at the first start
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true

@@ -1,25 +1,4 @@
 services:
-
-  # ── PostgreSQL ─────────────────────────────────────────────────────────────
-  postgres:
-    image: postgres:19
-    container_name: shedlock-postgres
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_DB: postgres
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
-    volumes:
-      - postgres-data:/var/lib/postgresql   # PG18+: mount the parent dir (versioned subdir layout)
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    restart: unless-stopped
-
   # ── Prometheus ─────────────────────────────────────────────────────────────
   prometheus:
     image: prom/prometheus:latest
@@ -74,5 +53,4 @@ services:
       - ./logs:/logs:ro                    # the applications write here, Splunk only reads
 
 volumes:
-  postgres-data:
   grafana-storage:
