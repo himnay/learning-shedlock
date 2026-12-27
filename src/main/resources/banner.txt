@@ -1,14 +1,15 @@
-   _____ _              _ _               _
-  / ____| |            | | |             | |
- | (___ | |__   ___  __| | |     ___  ___| | __
-  \___ \| '_ \ / _ \/ _` | |    / _ \/ __| |/ /
-  ____) | | | |  __/ (_| | |___|  __/ (__|   <
- |_____/|_| |_|\___|\__,_|______\___|\___|_|\_\
-
- :: Spring ShedLock ::      (v0.0.1-SNAPSHOT)
- :: Spring Boot ::          (${spring-boot.version})
- :: Java ::                 (${java.version})
- :: Port ::                 8080
- :: Profile ::              ${spring.profiles.active:default}
+${AnsiColor.51}   _____ _              _ _               _
+${AnsiColor.45}  / ____| |            | | |             | |
+${AnsiColor.39} | (___ | |__   ___  __| | |     ___  ___| | __
+${AnsiColor.39}  \___ \| '_ \ / _ \/ _` | |    / _ \/ __| |/ /
+${AnsiColor.63}  ____) | | | |  __/ (_| | |___|  __/ (__|   <
+${AnsiColor.99} |_____/|_| |_|\___|\__,_|______\___|\___|_|\_\
+${AnsiColor.DEFAULT}
+${AnsiColor.GREEN} :: learning-shedlock ::${AnsiColor.DEFAULT}  (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}        (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}               (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}               ${server.port:8080}
+${AnsiColor.GREEN} :: Database ::${AnsiColor.DEFAULT}           ${spring.datasource.url}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}            ${spring.profiles.active:default}
 
  Distributed task locking — JDBC, KeepAlive, Programmatic, Cron
